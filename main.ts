@@ -1,4 +1,4 @@
-// Token Launch Radar entry (Node 22, standard library only), model radar-3.
+// Token Launch Radar entry (Node 22, standard library only), model radar-4.
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), fits the
 // model in lib/model.mjs on the snapshot's own figures, writes the ranked board to

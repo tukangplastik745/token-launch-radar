@@ -366,7 +366,7 @@
           el('div', { class: 'formula', text: 'implied value = curve value x launch odds' }),
           el('div', { class: 'body' },
             el('p', { text: 'The curve is a robust (Huber) fit of log market cap on log TVL over the ' + DATA.params.curve.anchors + ' live protocols that carry both. It replaces any flat multiple: at $10M of TVL it implies a multiple near 0.5x, at $1B near 0.08x, because the fitted slope is ' + beta[1].toFixed(2) + ', not 1.' }),
-            el('p', { text: 'The odds are a ridge logistic fit (IRLS) on the ' + v.odds.n + ' launch-eligible peers \u2014 the live and ranked lanes \u2014 of whether a token is on record, from log TVL, age with no token, seven-day growth and category. The ' + DATA.counts.aside + ' set-aside protocols are excluded by rule: each is a form of a token that already trades, so none is a launch the odds could mean. Strongest category effects: ' + catIdx.slice(0, 3).map(function (x) { return x.c + ' (+' + x.b.toFixed(2) + ')'; }).join(', ') + '; weakest: ' + catIdx.slice(-3).map(function (x) { return x.c + ' (' + x.b.toFixed(2) + ')'; }).join(', ') + '. No protocol name is an input anywhere.' })
+            el('p', { text: 'The odds are a ridge logistic fit (IRLS) on the ' + v.odds.n + ' launch-eligible peers \u2014 the live and ranked lanes \u2014 of whether a token is on record, from log TVL, age with no token, seven-day growth, category, and whether the record carries a listing date at all \u2014 a protocol with none is a block of its own, almost always already carrying a token, that the age term alone prices as exactly one year old. The ' + DATA.counts.aside + ' set-aside protocols are excluded by rule: each is a form of a token that already trades, so none is a launch the odds could mean. Strongest category effects: ' + catIdx.slice(0, 3).map(function (x) { return x.c + ' (+' + x.b.toFixed(2) + ')'; }).join(', ') + '; weakest: ' + catIdx.slice(-3).map(function (x) { return x.c + ' (' + x.b.toFixed(2) + ')'; }).join(', ') + '. No protocol name is an input anywhere.' })
           )
         ),
         el('section', { class: 'panel' },
@@ -386,7 +386,7 @@
               el('thead', null, el('tr', null, el('th', { text: 'Odds design' }), el('th', { class: 'num', text: 'Split AUC' }), el('th', { class: 'num', text: 'Walk-fwd AUC' }), el('th', { class: 'num', text: 'Out-of-fold AUC / Brier' }), el('th', { text: 'Verdict' }))),
               el('tbody', null, v.odds.design.map(designRow))
             ),
-            el('p', { text: 'The headline numbers are the out-of-fold ones: AUC ' + v.odds.oof_auc.toFixed(3) + ', Brier ' + v.odds.oof_brier.toFixed(3) + '. On its own training peers the shipped fit reads AUC ' + v.odds.fit_auc.toFixed(3) + ' \u2014 the kind of number radar-2 headlined; radar-3 headlines the held-out ones instead. The walk-forward split is the stress test: its training half carries a token rate of ' + v.odds.wf_train_base.toFixed(2) + ' and its test half ' + v.odds.wf_test_base.toFixed(2) + ', because older protocols have simply had more time to launch, so any fit on the older half over-predicts the newer one and the walk-forward Brier (' + v.odds.wf_brier.toFixed(3) + ') shows it. Its AUC is printed either way.' })
+            el('p', { text: 'The headline numbers are the out-of-fold ones: AUC ' + v.odds.oof_auc.toFixed(3) + ', Brier ' + v.odds.oof_brier.toFixed(3) + '. On its own training peers the shipped fit reads AUC ' + v.odds.fit_auc.toFixed(3) + ' \u2014 the kind of number radar-2 headlined; this radar headlines the held-out ones instead. The walk-forward split is the stress test: its training half carries a token rate of ' + v.odds.wf_train_base.toFixed(2) + ' and its test half ' + v.odds.wf_test_base.toFixed(2) + ', because older protocols have simply had more time to launch, so any fit on the older half over-predicts the newer one and the walk-forward Brier (' + v.odds.wf_brier.toFixed(3) + ') shows it. Its AUC is printed either way.' })
           )
         )
       ),
@@ -432,6 +432,8 @@
     var items = names.map(function (n, i) { return { name: n, v: beta[i + 1] * x[i + 1] }; });
     var ci = DATA.params.categories.indexOf(row.category);
     items.push({ name: 'Category: ' + (row.category || 'uncategorised'), v: ci >= 0 ? beta[4 + ci] * 1 : 0 });
+    var ui = 4 + DATA.params.categories.length;
+    items.push({ name: 'No listing date on record', v: beta[ui] * x[ui] });
     var max = Math.max.apply(null, items.map(function (i) { return Math.abs(i.v); }).concat([0.01]));
     return el('div', { class: 'contrib' }, items.map(function (i) {
       var pct = Math.round((Math.abs(i.v) / max) * 100);
