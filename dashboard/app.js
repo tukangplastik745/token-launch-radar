@@ -123,7 +123,7 @@
       el('div', { class: 'kpis' },
         kpi('Watchlist covered', c.watchlist_covered + ' / ' + c.watchlist, 'the floor, fully ranked'),
         kpi('Curve held-out miss', fmtX((v.curve.base.det + v.curve.base.wf) / 2), 'vs ' + fmtX((v.curve.flat.det + v.curve.flat.wf) / 2) + ' for a flat 0.25 x TVL'),
-        kpi('Launch-odds AUC', v.odds.auc.toFixed(2), 'Brier ' + v.odds.brier.toFixed(2) + ' on all ' + c.protocols),
+        kpi('Odds AUC, held out', v.odds.oof_auc.toFixed(2), 'Brier ' + v.odds.oof_brier.toFixed(2) + ', 5-fold out-of-fold on ' + v.odds.n + ' peers'),
         kpi('Verdicts', c.verdicts.FARM + ' FARM', c.verdicts.THIN + ' thin, ' + c.verdicts.SKIP + ' skip, costed per protocol'),
         kpi('Bootstrap', '200 refits', 'rank ranges from refitting both models'),
         kpi('Top implied value', fmtUsd(DATA.rows[0].implied_value_usd), DATA.rows[0].name + ', rank 1')
@@ -348,6 +348,13 @@
         el('td', { class: 'num', text: fmtX(t.det) }), el('td', { class: 'num', text: fmtX(t.wf) }),
         el('td', { text: t.kept ? 'kept' : 'rejected' }));
     };
+    var designRow = function (t) {
+      return el('tr', null,
+        el('td', { text: t.name }),
+        el('td', { class: 'num', text: t.det_auc.toFixed(2) }), el('td', { class: 'num', text: t.wf_auc.toFixed(2) }),
+        el('td', { class: 'num', text: t.oof_auc.toFixed(2) + ' / ' + t.oof_brier.toFixed(2) }),
+        el('td', { text: t.kept ? 'kept' : 'rejected' }));
+    };
     var ob = DATA.params.odds_beta;
     var catIdx = DATA.params.categories.map(function (c, i) { return { c: c, b: ob[4 + i] }; }).sort(function (a, b) { return b.b - a.b; });
     var a = DATA.assumptions;
@@ -359,7 +366,7 @@
           el('div', { class: 'formula', text: 'implied value = curve value x launch odds' }),
           el('div', { class: 'body' },
             el('p', { text: 'The curve is a robust (Huber) fit of log market cap on log TVL over the ' + DATA.params.curve.anchors + ' live protocols that carry both. It replaces any flat multiple: at $10M of TVL it implies a multiple near 0.5x, at $1B near 0.08x, because the fitted slope is ' + beta[1].toFixed(2) + ', not 1.' }),
-            el('p', { text: 'The odds are a ridge logistic fit on all ' + DATA.counts.protocols + ' protocols of whether a token is on record, from log TVL, age with no token, seven-day growth and category. Strongest category effects: ' + catIdx.slice(0, 3).map(function (x) { return x.c + ' (+' + x.b.toFixed(2) + ')'; }).join(', ') + '; weakest: ' + catIdx.slice(-3).map(function (x) { return x.c + ' (' + x.b.toFixed(2) + ')'; }).join(', ') + '. No protocol name is an input anywhere.' })
+            el('p', { text: 'The odds are a ridge logistic fit (IRLS) on the ' + v.odds.n + ' launch-eligible peers \u2014 the live and ranked lanes \u2014 of whether a token is on record, from log TVL, age with no token, seven-day growth and category. The ' + DATA.counts.aside + ' set-aside protocols are excluded by rule: each is a form of a token that already trades, so none is a launch the odds could mean. Strongest category effects: ' + catIdx.slice(0, 3).map(function (x) { return x.c + ' (+' + x.b.toFixed(2) + ')'; }).join(', ') + '; weakest: ' + catIdx.slice(-3).map(function (x) { return x.c + ' (' + x.b.toFixed(2) + ')'; }).join(', ') + '. No protocol name is an input anywhere.' })
           )
         ),
         el('section', { class: 'panel' },
@@ -374,7 +381,12 @@
                 el('tr', null, el('td', { text: 'flat 0.25 x TVL (old rule)' }), el('td', { class: 'num', text: fmtX(v.curve.flat.det) }), el('td', { class: 'num', text: fmtX(v.curve.flat.wf) }), el('td', { text: 'beaten' }))
               )
             ),
-            el('p', { text: 'Odds model: AUC ' + v.odds.auc.toFixed(3) + ' and Brier ' + v.odds.brier.toFixed(3) + ' on the full fit; held out, AUC ' + v.odds.det_auc.toFixed(3) + ' (split) and ' + v.odds.wf_auc.toFixed(3) + ' (walk-forward). The walk-forward test is the hard one: protocols listed recently are mostly pre-token, so any model of launch odds is graded there against a shifted field.' })
+            el('p', { text: 'The odds model was held to the same discipline: every design choice was scored on held-out peers (a deterministic split, a walk-forward split, and 5-fold out-of-fold, where every peer is scored by a fit that never saw it), and a choice was kept only when it improved the held-out splits together.' }),
+            el('table', { class: 'mini' },
+              el('thead', null, el('tr', null, el('th', { text: 'Odds design' }), el('th', { class: 'num', text: 'Split AUC' }), el('th', { class: 'num', text: 'Walk-fwd AUC' }), el('th', { class: 'num', text: 'Out-of-fold AUC / Brier' }), el('th', { text: 'Verdict' }))),
+              el('tbody', null, v.odds.design.map(designRow))
+            ),
+            el('p', { text: 'The headline numbers are the out-of-fold ones: AUC ' + v.odds.oof_auc.toFixed(3) + ', Brier ' + v.odds.oof_brier.toFixed(3) + '. On its own training peers the shipped fit reads AUC ' + v.odds.fit_auc.toFixed(3) + ' \u2014 the kind of number radar-2 headlined; radar-3 headlines the held-out ones instead. The walk-forward split is the stress test: its training half carries a token rate of ' + v.odds.wf_train_base.toFixed(2) + ' and its test half ' + v.odds.wf_test_base.toFixed(2) + ', because older protocols have simply had more time to launch, so any fit on the older half over-predicts the newer one and the walk-forward Brier (' + v.odds.wf_brier.toFixed(3) + ') shows it. Its AUC is printed either way.' })
           )
         )
       ),
